@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>MAP-SR Questionnaire</title>
+    <style>
+        body {
+            font-family: "OpenDyslexic", Arial, sans-serif;
+            font-size: 16px;
+            line-height: 1.6;
+            color: #333;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 15px;
+            background-color: #f0f8ff;
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            font-size: 26px;
+        }
+        h2 {
+            font-size: 22px;
+        }
+        .page {
+            background-color: #fff;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            display: none;
+        }
+        .page.active {
+            display: block;
+        }
+        .question {
+            font-weight: bold;
+            margin-bottom: 10px;
+            font-size: 20px;
+        }
+        .scale-container {
+            margin-bottom: 15px;
+            padding: 8px;
+            border-radius: 5px;
+        }
+        .scale.hidden {
+            display: none;
+        }
+        .scale-question {
+            font-weight: bold;
+            font-size: 18px;
+            text-align: center;
+            margin-bottom: 8px;
+        }
+        .scale-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 16px;
+        }
+        .scale-options {
+            display: flex;
+            justify-content: space-between;
+        }
+        .scale-option {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-size: 16px;
+            padding: 4px;
+            border-radius: 5px;
+            min-width: 80px;
+            height: 90px; 
+            justify-content: flex-end; 
+        }
+        .scale-option small {
+            font-size: 12px;
+            margin-top: 4px;
+            text-align: center;
+            color: #666;
+            line-height: 1.2;
+            max-width: 70px;
+            min-height: 32px; 
+            display: block;
+        }
+        input[type="radio"] {
+            margin-top: 8px;
+            transform: scale(1.3);
+        }
+        .hidden {
+            display: none;
+        }
+        .navigation {
+            display: flex;
+            justify-content: flex-end;
+            margin-top: 15px;
+        }
+        .btn {
+            padding: 10px 30px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 20px;
+        }
+        .btn-primary {
+            background-color: #34495e;
+            color: white;
+        }
+        .btn-primary:hover {
+            opacity: 0.9;
+        }
+        .time-estimate {
+            font-size: 20px;
+            font-weight: bold;
+            color: #2c3e50;
+            margin-bottom: 15px;
+            text-align: center;
+        }
+        #abortButton {
+            position: fixed;
+            top: 10px;
+            right: 10px;
+            z-index: 1000;
+            padding: 10px 15px;
+            background-color: #dc3545;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        #abortButton:hover {
+            background-color: #c82333;
+        }
+    </style>
+</head>
+<body>
+    <button id="abortButton" onclick="abortStudy()">Abort Study</button>
+    <h1>Motivation and Pleasure Scale – Self-Report</h1>
+    <div id="questionnaire-container"></div>
+    <script src="jatos.js"></script>
+    <script src="prolificLinks.js"></script>
+    <script src="inactivity.js"></script>
+    <script>
+        let participantId = null;
+        jatos.onLoad(() => {
+            participantId = jatos.studySessionData?.participantId || 'test';
+        });
+
+        const startTime = performance.now();
+        let currentPage = 0;
+        let attentionFails = 0;
+        let remainingTime = 0;
+        let pageTimerInterval = null;
+
+        // Define main questions
+        const questions = [
+            { id: 1, text: "In the past week, what is the most pleasure you experienced from being with other people?" },
+            { id: 2, text: "In the past week, how often have you experienced pleasure from being with other people?" },
+            { id: 3, text: "Looking ahead to being with other people in the next few weeks, how much pleasure do you expect you will experience from being with others?" },
+            { id: 4, text: "In the past week, what is the most pleasure you experienced from hobbies, recreation, or from work?" },
+            { id: 5, text: "In the past week, how often have you experienced pleasure from hobbies, recreation, or from work?" },
+            { id: 6, text: "Looking ahead to the next few weeks, how much pleasure do you expect you will experience from your hobbies, recreation, or work?" },
+            { id: 7, text: "When it comes to close relationships with your family members, how important have these relationships been to you over the past week?" },
+            { id: 8, text: "When it comes to having a close relationship with a romantic partner, how important has this type of relationship been to you over the past week?" },
+            { id: 9, text: "When it comes to close relationships with your friends, how important have these relationships been to you over the past week?" },
+            { id: 10, text: "In the past week how motivated have you been to be around other people and do things with them?" },
+            { id: 11, text: "In the past week how much effort have you made to actually do things with other people?" },
+            { id: 12, text: "In the past week how motivated have you been to go to work or school or look for a job or class to take?" },
+            { id: 13, text: "In the past week how much effort have you made to do things at work or school? (If you are not working or going to school, how much effort have you made to look for a job or go to school.)" },
+            { id: 14, text: "In the past week how motivated have you been to do hobbies or other recreational activities?" },
+            { id: 15, text: "In the past week how much effort have you made to actually do any hobbies or recreational activities?" }
+        ];
+
+        // Define attention checks
+        const attentionChecks = [
+            { 
+                id: 1, 
+                text: "Over the past week, how often have you felt pleasure from spending time with other people?", 
+                paraphrases: 2, // This is a paraphrase of question 2
+                expected_tolerance: 1 // Allow difference of 1 point
+            },
+            { 
+                id: 2, 
+                text: "Over the past week, how motivated have you felt to go to work or school, or to search for a job or course to attend?", 
+                paraphrases: 12, 
+                expected_tolerance: 1 
+            },
+        ];
+
+        const scaleBackgroundColors = ['#f9f9f9', '#f0f0f0', '#e8e8e8'];
+        
+    
+        // Combine main questions and attention checks with controlled placement
+        function injectAttentionChecks(questions, attention_checks) {
+            const out = [...questions];
+            
+            //attention check 1 before Q4
+            const q4Index = out.findIndex(q => q.id === 4);
+            if (q4Index !== -1) {
+                out.splice(q4Index, 0, { ...attention_checks[0], is_attention_check: true });
+            }
+            
+            // Place attention check 2 after Q15
+            const q15Index = out.findIndex(q => q.id === 15);
+            if (q15Index !== -1) {
+                const insertIndex = (typeof q4Index === 'number' && q4Index !== -1 && q4Index < q15Index) ? q15Index + 2 : q15Index + 1;
+                out.splice(insertIndex, 0, { ...attention_checks[1], is_attention_check: true });
+            }
+
+            return out;
+        }
+
+        const allQuestions = injectAttentionChecks(questions, attentionChecks);
+
+        const section1Intro = "This section focuses on activities in which you may experience pleasure. By pleasure we mean the enjoyment or happiness you experience. The questions ask about how much pleasure you experience from different activities; how often you experience pleasure; and how much you expect to experience pleasure in the future.";
+        const socialPleasureIntro = " The next 4 questions ask about enjoyment and happiness from being around other people and different social activities. Social activities can include spending time with your family, friends, romantic partners, as well as people that you may not know as well such as co-workers, neighbors, or people you meet during a typical day.";
+        const recreationalWorkPleasureIntro = " The next 3 questions ask about enjoyment and happiness from hobbies such as sports, crafts, reading or watching a movie or TV. This also includes pleasure from work, school, or volunteer activities.";
+        const section2Intro = "The following section focuses how you have felt about close, caring relationships in the last week. We are interested in how you have felt about relationships with your family, a romantic partner, or friends. Even if you have not had these kinds of relationships in the past week, we still want to know how you feel about these types of relationships. Please answer all the questions.";
+        const section3Intro = "We would like to know how much you wanted or were motivated to do various activities in the past week and how much effort you have made to actually do them. By 'effort' we mean the things you actually did to get the things you wanted or were motivated to do. This might include calling a friend to make plans, approaching other people to meet them or speak with them, or looking in the newspaper for a job. Wanting something is not the same as making an effort to get that thing. Someone may want very much to make friends but make little effort to start conversations and meet new people.";
+
+        document.addEventListener('DOMContentLoaded', () => {
+            createIntroPage();
+            createSectionIntroPages();
+            createQuestionPages();
+            showPage(0); 
+        });
+
+        // Function to create introduction page
+        function createIntroPage() {
+            const container = document.getElementById('questionnaire-container');
+            const introDiv = document.createElement('div');
+            introDiv.classList.add('page');
+            introDiv.id = 'page0';
+            
+            introDiv.innerHTML = `
+                <div class="time-estimate">This questionnaire should take about 5 minutes to complete.</div>
+                <p><strong>INSTRUCTIONS:</strong> This questionnaire asks about your feelings and experiences during the past week in a variety of areas. There are 3 sections and each section has its own directions. Please read these directions carefully and select the responses that best describe your feelings and experiences.</p>
+                <p><strong>Please note that in this questionnaire you rate your feelings according to the scale:</strong></p>
+                <div style="margin: 10px 0 18px 0; text-align: center;">
+                    <span style="display: block; font-size: 18px; color: #333; margin-bottom: 2px;">
+                        <span style="color: red;">0</span> – no pleasure
+                    </span>
+                    <span style="display: block; font-size: 18px; color: #333;">
+                        <span style="color: red;">4</span> – extreme pleasure
+                    </span>
+                </div>
+                <div style="border: 2px solid #e74c3c; padding: 15px; border-radius: 10px; background-color: #fff5f5; margin: 20px 0;">
+            <p style="font-size: 16px; color: #c0392b; text-align: center; margin: 0;">
+                Please read the questions carefully. Unfortunately, we can’t award the bonus or invite you to the next sessions if we find you weren’t paying attention. Please also answer honestly, as our research depends on it.</p>
+            </div>
+                <div class="navigation">
+                    <button onclick="nextPage()" class="btn btn-primary">Start Questionnaire</button>
+                </div>
+            `;
+            
+            container.appendChild(introDiv);
+        }
+
+        // Function to create section introduction pages for each section
+        function createSectionIntroPages() {
+            const container = document.getElementById('questionnaire-container');
+            
+            // Section 1 Intro - Pleasure Activities
+            const section1Div = document.createElement('div');
+            section1Div.classList.add('page');
+            section1Div.id = 'section1-intro';
+            section1Div.innerHTML = `
+                <h2>Section 1: Pleasure Activities</h2>
+                <p>${section1Intro}</p>
+                <div class="navigation">
+                    <button onclick="nextPage()" class="btn btn-primary">Continue</button>
+                </div>
+            `;
+            container.appendChild(section1Div);
+            
+            // Social Pleasure Intro 
+            const socialPleasureDiv = document.createElement('div');
+            socialPleasureDiv.classList.add('page');
+            socialPleasureDiv.id = 'social-pleasure-intro';
+            socialPleasureDiv.innerHTML = `
+                <h2>Social Activities</h2>
+                <p><strong>${socialPleasureIntro}</strong></p>
+                <div class="navigation">
+                    <button onclick="nextPage()" class="btn btn-primary">Continue</button>
+                </div>
+            `;
+            container.appendChild(socialPleasureDiv);
+            
+            // Recreational/Work Pleasure Intro 
+            const recreationalDiv = document.createElement('div');
+            recreationalDiv.classList.add('page');
+            recreationalDiv.id = 'recreational-intro';
+            recreationalDiv.innerHTML = `
+                <h2>Recreational and Work Activities</h2>
+                <p><strong>${recreationalWorkPleasureIntro}</strong></p>
+                <div class="navigation">
+                    <button onclick="nextPage()" class="btn btn-primary">Continue</button>
+                </div>
+            `;
+            container.appendChild(recreationalDiv);
+            
+            // Section 2 Intro - Relationships
+            const section2Div = document.createElement('div');
+            section2Div.classList.add('page');
+            section2Div.id = 'section2-intro';
+            section2Div.innerHTML = `
+                <h2>Section 2: Close Relationships</h2>
+                <p>${section2Intro}</p>
+                <div class="navigation">
+                    <button onclick="nextPage()" class="btn btn-primary">Continue</button>
+                </div>
+            `;
+            container.appendChild(section2Div);
+            
+            // Section 3 Intro - Motivation and Effort
+            const section3Div = document.createElement('div');
+            section3Div.classList.add('page');
+            section3Div.id = 'section3-intro';
+            section3Div.innerHTML = `
+                <h2>Section 3: Motivation and Effort</h2>
+                <p>${section3Intro}</p>
+                <div class="navigation">
+                    <button onclick="nextPage()" class="btn btn-primary">Continue</button>
+                </div>
+            `;
+            container.appendChild(section3Div);
+        }
+
+        // Function to create question pages and show intros between them
+        function createQuestionPages() {
+            const container = document.getElementById('questionnaire-container');
+            const timerDuration = 5; 
+            let pageCounter = 1; 
+            
+            allQuestions.forEach((questionObj, index) => {
+                if (questionObj.id === 1 && !questionObj.is_attention_check) {
+                    const section1IntroPage = document.getElementById('section1-intro');
+                    section1IntroPage.id = `page${pageCounter}`;
+                    pageCounter++;
+                    
+                    const socialPleasureIntroPage = document.getElementById('social-pleasure-intro');
+                    socialPleasureIntroPage.id = `page${pageCounter}`;
+                    pageCounter++;
+                }
+                
+                if (questionObj.id === 4 && !questionObj.is_attention_check) {
+                    const recreationalIntroPage = document.getElementById('recreational-intro');
+                    recreationalIntroPage.id = `page${pageCounter}`;
+                    pageCounter++;
+                }
+                
+                if (questionObj.id === 7 && !questionObj.is_attention_check) {
+                    const section2IntroPage = document.getElementById('section2-intro');
+                    section2IntroPage.id = `page${pageCounter}`;
+                    pageCounter++;
+                }
+                
+                if (questionObj.id === 10 && !questionObj.is_attention_check) {
+                    const section3IntroPage = document.getElementById('section3-intro');
+                    section3IntroPage.id = `page${pageCounter}`;
+                    pageCounter++;
+                }
+                
+                const pageDiv = document.createElement('div');
+                pageDiv.classList.add('page');
+                pageDiv.id = `page${pageCounter}`;
+                
+                const isAttentionCheck = questionObj.is_attention_check || false;
+                const questionId = isAttentionCheck ? `map_ac${questionObj.id}` : `map_q${questionObj.id}`;
+                const questionText = questionObj.text;
+                
+                pageDiv.innerHTML = `
+                    <div class="question">${questionText}</div>
+                    <div class="scale-container" style="background-color: ${scaleBackgroundColors[0]}">
+                        <div class="scale-options">
+                            ${createScaleOptions(pageCounter, isAttentionCheck, questionObj.expected_answers, questionObj)}
+                        </div>
+                    </div>
+                    <div class="navigation">
+                        <button id="next-btn-${pageCounter}" onclick="${index < allQuestions.length - 1 ? 'nextPage()' : 'confirmSubmit()'}" class="btn btn-primary">${index < allQuestions.length - 1 ? `Next (${timerDuration})` : `Submit (${timerDuration})`}</button>
+                    </div>
+                `;
+                
+                pageDiv.timerDuration = timerDuration;
+                
+                const currentPageCounter = pageCounter;
+                setTimeout(() => {
+                    const nextBtn = document.getElementById(`next-btn-${currentPageCounter}`);
+                    if (nextBtn) {
+                        pageDiv.nextBtn = nextBtn;
+                        
+                        // Add radio button event listeners for timer update
+                        const radioButtons = pageDiv.querySelectorAll('input[type="radio"]');
+                        radioButtons.forEach(input => {
+                            input.addEventListener('change', () => {
+                                if (pageDiv.nextBtn) {
+                                    updateNextButtonStateForTimer(pageDiv.nextBtn, currentPageCounter);
+                                }
+                                if (isAttentionCheck) {
+                                    // For paraphrased attention checks, validate only after user makes selection
+                                    validateAttentionCheck(currentPageCounter, questionObj);
+                                }
+                            });
+                        });
+                        
+                    } else {
+                        console.error(`Button next-btn-${currentPageCounter} not found`);
+                    }
+                }, 100);
+                
+                container.appendChild(pageDiv);
+                pageCounter++;
+            });
+        }
+
+        // Function to create scale options with labels based on question type
+        function createScaleOptions(pageId, isAttentionCheck, expectedAnswers, questionObj) {
+            let optionsHTML = '';
+            
+            const pleasureLabels = ['No pleasure', 'A little', 'Moderate', 'Quite a bit', 'Extreme pleasure'];
+            const frequencyLabels = ['Not at all', 'Rarely', 'A few times', 'Often', 'Very often'];
+            const importanceLabels = ['Not at all important to me', 'A little', 'Moderate', 'Quite a bit', 'Extremely important to me'];
+            const motivationLabels = ['Not at all motivated', 'A little', 'Moderate', 'Quite a bit', 'Very motivated'];
+            const effortLabels = ['No effort', 'A little', 'Moderate', 'Quite a bit', 'Very much effort'];
+            const defaultLabels = ['Not at all', 'Slightly', 'Moderately', 'Quite a bit', 'Very much'];
+            
+            const pleasureQuestions = [1, 3, 4, 6];
+            const frequencyQuestions = [2, 5];
+            const importanceQuestions = [7, 8, 9];
+            const motivationQuestions = [10, 12, 14];
+            const effortQuestions = [11, 13, 15];
+            
+            let labels = defaultLabels;
+            
+            if (questionObj && !isAttentionCheck) {
+                if (pleasureQuestions.includes(questionObj.id)) {
+                    labels = pleasureLabels;
+                } else if (frequencyQuestions.includes(questionObj.id)) {
+                    labels = frequencyLabels;
+                } else if (importanceQuestions.includes(questionObj.id)) {
+                    labels = importanceLabels;
+                } else if (motivationQuestions.includes(questionObj.id)) {
+                    labels = motivationLabels;
+                } else if (effortQuestions.includes(questionObj.id)) {
+                    labels = effortLabels;
+                }
+            } else if (isAttentionCheck && questionObj.paraphrases) {
+                const paraphrasedQuestionId = questionObj.paraphrases;
+                if (pleasureQuestions.includes(paraphrasedQuestionId)) {
+                    labels = pleasureLabels;
+                } else if (frequencyQuestions.includes(paraphrasedQuestionId)) {
+                    labels = frequencyLabels;
+                } else if (importanceQuestions.includes(paraphrasedQuestionId)) {
+                    labels = importanceLabels;
+                } else if (motivationQuestions.includes(paraphrasedQuestionId)) {
+                    labels = motivationLabels;
+                } else if (effortQuestions.includes(paraphrasedQuestionId)) {
+                    labels = effortLabels;
+                }
+            }
+            
+            for (let i = 0; i <= 4; i++) {
+                optionsHTML += `
+                    <label class="scale-option" data-value="${i}">
+                        <span>${i}</span>
+                        <small>${labels[i]}</small>
+                        <input type="radio" name="qpage${pageId}" value="${i}" required>
+                    </label>
+                `;
+            }
+            return optionsHTML;
+        }
+
+        // Function to validate attention check answers 
+        function validateAttentionCheck(pageNumber, questionObj) {
+            const selectedValue = parseInt(document.querySelector(`input[name="qpage${pageNumber}"]:checked`)?.value);
+            
+            let isCorrect = false;
+            
+            if (questionObj.paraphrases) {
+                const originalQuestionId = `map_q${questionObj.paraphrases}`;
+                
+                const questionPages = document.querySelectorAll('.page');
+                let originalAnswer = null;
+                
+                for (let i = 0; i < questionPages.length; i++) {
+                    const page = questionPages[i];
+                    const questionElements = page.querySelectorAll('.question');
+                    
+                    if (questionElements.length > 0) {
+                        const originalQuestion = questions.find(q => q.id === questionObj.paraphrases);
+                        if (originalQuestion && questionElements[0].textContent === originalQuestion.text) {
+                            const pageId = page.id;
+                            originalAnswer = parseInt(document.querySelector(`input[name="q${pageId}"]:checked`)?.value);
+                            break;
+                        }
+                    }
+                }
+                
+                if (originalAnswer !== null && !isNaN(selectedValue)) {
+                    const difference = Math.abs(selectedValue - originalAnswer);
+                    isCorrect = difference <= questionObj.expected_tolerance;
+                } else {
+                    isCorrect = false;
+                }
+            }
+            
+            questionObj.attention_failed = !isCorrect;
+
+            attentionFails = 0;
+            
+            allQuestions.forEach(question => {
+                if (question.is_attention_check && question.attention_failed === true) {
+                    attentionFails++;
+                }
+            });
+        }
+
+        // Function to update next button state for timer
+        function updateNextButtonStateForTimer(nextBtn, pageNumber) {
+            const currentPageElement = document.getElementById(`page${pageNumber}`);
+            
+            if (!currentPageElement) {
+                console.error(`Page ${pageNumber} not found for timer update`);
+                return;
+            }
+            
+            const radioButtons = currentPageElement.querySelectorAll('input[type="radio"]');
+            
+            const allAnswered = radioButtons.length === 0 || currentPageElement.querySelector('input[type="radio"]:checked') !== null;
+            
+            const totalPages = document.querySelectorAll('.page').length - 1; // Subtract 1 for intro page
+            
+            if (remainingTime > 0) {
+                nextBtn.disabled = true;
+                nextBtn.textContent = pageNumber < totalPages ? `Next (${remainingTime})` : `Submit (${remainingTime})`;
+            } else {
+                nextBtn.textContent = pageNumber < totalPages ? 'Next' : 'Submit';
+            }
+            nextBtn.disabled = remainingTime > 0 || !allAnswered;
+        }
+
+        // Function to convert data to CSV format
+        function convertToCSV(data) {
+            let mapTotal = 0;
+            Object.keys(data.answers).forEach(key => {
+                if (!key.startsWith('map_ac')) {
+                    const val = data.answers[key];
+                    if (typeof val === 'string' || typeof val === 'number') {
+                        const num = parseInt(val);
+                        if (!isNaN(num)) mapTotal += num;
+                    }
+                }
+            });
+            const headers = [
+                'participant_id',
+                'map_question',
+                'map_answer',
+                'is_attention_check',
+                'attention_failed',
+                'map_total',
+                'map_time',
+                'map_attention_fails',
+                'task_version',
+                'jatos_component_pos',
+                'route_sequence',
+                'study_aborted',
+            ];
+
+            let csvRows = [];
+            csvRows.push(headers.join(','));
+
+            allQuestions.forEach((questionObj) => {
+                const isAttentionCheck = questionObj.is_attention_check || false;
+                const questionId = isAttentionCheck ? `map_ac${questionObj.id}` : `map_q${questionObj.id}`;
+                if (data.answers[questionId] === undefined) return;
+                const row = [];
+                row.push(data.participant_id || '');
+                row.push(questionId);
+                if (isAttentionCheck) {
+                    row.push(data.answers[questionId].answer || '');
+                    row.push(true); 
+                    row.push(data.answers[questionId].attention_failed || false);
+                } else {
+                    row.push(data.answers[questionId]);
+                    row.push(false); 
+                    row.push(''); 
+                }
+                row.push(mapTotal);
+                row.push(data.map_time || '');
+                row.push(data.map_attention_fails || 0);
+                row.push(data.task_version || '');
+                row.push(data.jatos_component_pos || '');
+                row.push(Array.isArray(data.route_sequence) ? data.route_sequence.join(';') : '');
+                row.push(data.study_aborted || false);
+                csvRows.push(row.join(','));
+            });
+
+            return csvRows.join('\n');
+        }
+
+        // Function to submit data
+        function confirmSubmit() {
+            const data = {
+                participant_id: participantId,
+                answers: {},
+                map_attention_fails: attentionFails,
+                task_version: document.title,
+                jatos_component_pos: jatos.componentPos,
+                route_sequence: jatos.studySessionData?.routeSequence || []
+            };
+
+            // Only collect answers from question pages, not intro pages
+            allQuestions.forEach((questionObj, index) => {
+                const isAttentionCheck = questionObj.is_attention_check || false;
+                const questionId = isAttentionCheck ? `map_ac${questionObj.id}` : `map_q${questionObj.id}`;
+                
+                const questionPages = document.querySelectorAll('.page');
+                let selectedValue = null;
+                
+                for (let i = 0; i < questionPages.length; i++) {
+                    const page = questionPages[i];
+                    const questionElements = page.querySelectorAll('.question');
+                    
+                    if (questionElements.length > 0 && 
+                        questionElements[0].textContent === questionObj.text) {
+                        const pageId = page.id;
+                        selectedValue = document.querySelector(`input[name="q${pageId}"]:checked`)?.value;
+                        break;
+                    }
+                }
+                
+                if (selectedValue !== undefined && selectedValue !== null) {
+                    if (isAttentionCheck) {
+                        data.answers[questionId] = {
+                            answer: selectedValue,
+                            attention_failed: questionObj.attention_failed || false
+                        };
+                    } else {
+                        data.answers[questionId] = selectedValue;
+                    }
+                }
+            });
+
+            const endTime = performance.now();
+            const timeTaken = (endTime - startTime) / 1000;
+            data.map_time = timeTaken;
+            
+            window.onbeforeunload = null;
+            const lastPageNumber = document.querySelectorAll('.page').length - 1;
+            const submitBtn = document.querySelector(`#next-btn-${lastPageNumber}`);
+            submitBtn.disabled = true;
+            
+            const loading_message = document.createElement('p');
+            loading_message.textContent = 'Submitting data...';
+            document.querySelector(`.page.active`).appendChild(loading_message);
+
+            const csvData = convertToCSV(data);
+
+            jatos.submitResultData(csvData)
+                .then(() => {
+                    loading_message.textContent = 'Data submitted. Starting next component...';
+                    
+                    // Get route sequence directly from studySessionData where it was stored
+                    let routeSequence = jatos.studySessionData?.routeSequence || null;
+                    
+                    if (routeSequence) {
+                        continueNavigation(routeSequence);
+                    } else {
+                        console.log("→ No route sequence found, ending study");
+                        jatos.endStudy();
+                    }
+                })
+                .catch((error) => {
+                    console.error("Error during submission:", error);
+                    loading_message.textContent = 'Error occurred. Please try again or contact the researcher.';
+                    submitBtn.disabled = false;
+                    alert("An error occurred. Please try again or contact the researcher if the problem persists.");
+                });
+        }
+
+        // Function to show the selected page 
+        function showPage(pageNumber) {
+            if (pageTimerInterval) {
+                clearInterval(pageTimerInterval);
+                pageTimerInterval = null;
+            }
+
+            document.querySelectorAll('.page').forEach(page => page.classList.remove('active'));
+            const currentPageDiv = document.getElementById(`page${pageNumber}`);
+            
+            if (!currentPageDiv) {
+                console.error(`Page ${pageNumber} not found`);
+                return;
+            }
+            
+            currentPageDiv.classList.add('active');
+            currentPage = pageNumber;
+            const radioButtons = currentPageDiv.querySelectorAll('input[type="radio"]');
+            if (radioButtons.length > 0 && currentPageDiv.timerDuration && currentPageDiv.nextBtn) {
+                remainingTime = currentPageDiv.timerDuration;
+                const nextBtn = currentPageDiv.nextBtn;
+
+                // Initially disable and update button
+                updateNextButtonStateForTimer(nextBtn, pageNumber);
+
+                pageTimerInterval = setInterval(() => {
+                    remainingTime--;
+                    updateNextButtonStateForTimer(nextBtn, pageNumber);
+
+                    if (remainingTime <= 0) {
+                        clearInterval(pageTimerInterval);
+                        pageTimerInterval = null;
+                    }
+                }, 1000);
+            }
+        }
+
+        function nextPage() {
+            const currentPageElement = document.getElementById(`page${currentPage}`);
+            const radioButtons = currentPageElement.querySelectorAll('input[type="radio"]');
+            
+            if (radioButtons.length > 0) {
+                const selectedOption = currentPageElement.querySelector('input[type="radio"]:checked');
+                
+                if (!selectedOption) {
+                    if (!currentPageElement.querySelector('.error-message')) {
+                        const errorMsg = document.createElement('div');
+                        errorMsg.className = 'error-message';
+                        errorMsg.style.color = 'red';
+                        errorMsg.style.fontWeight = 'bold';
+                        errorMsg.style.marginTop = '10px';
+                        errorMsg.textContent = 'Please select an option before continuing.';
+                        
+                        const navigationDiv = currentPageElement.querySelector('.navigation');
+                        navigationDiv.insertBefore(errorMsg, navigationDiv.firstChild);
+                    }
+                    
+                    const scaleContainer = currentPageElement.querySelector('.scale-container');
+                    if (scaleContainer) {
+                        scaleContainer.style.border = '2px solid red';
+                        scaleContainer.style.padding = '6px';
+                    }
+                    
+                    return; 
+                } else {
+                    const errorMsg = currentPageElement.querySelector('.error-message');
+                    if (errorMsg) errorMsg.remove();
+                    
+                    const scaleContainer = currentPageElement.querySelector('.scale-container');
+                    if (scaleContainer) {
+                        scaleContainer.style.border = '';
+                        scaleContainer.style.padding = '8px';
+                    }
+                }
+            }
+            
+            currentPage++;
+            showPage(currentPage);
+        }
+
+        // Function to continue navigation based on route sequence
+        function continueNavigation(routeSequence) {
+            const currentComponentPos = jatos.componentPos;
+
+            console.log("Current component position:", currentComponentPos);
+            console.log("Route sequence:", routeSequence);
+
+            if (routeSequence && routeSequence.length > 0) {
+                const currentIndexInSequence = routeSequence.indexOf(currentComponentPos);
+
+                if (currentIndexInSequence !== -1 && currentIndexInSequence < routeSequence.length - 1) {
+                    const nextComponent = routeSequence[currentIndexInSequence + 1];
+                    console.log("→ Going to next component:", nextComponent);
+
+                    jatos.startComponentByPos(nextComponent);
+                } else if (currentIndexInSequence === routeSequence.length - 1) {
+                    console.log("→ This is the last component in the sequence.");
+                    jatos.endStudy();
+                } else {
+                    console.log("→ Component position not found in route sequence");
+                    jatos.endStudy();
+                }
+            } else {
+                console.log("→ No route sequence available");
+                jatos.endStudy();
+            }
+        }
+
+window.abortStudy = function() {
+    if (confirm("Are you sure you want to abort the study?")) {
+        // Collect all data that has been entered so far
+        const data = {
+            participant_id: participantId,
+            answers: {},
+            map_attention_fails: attentionFails,
+            study_aborted: true,
+            task_version: document.title,
+            jatos_component_pos: jatos.componentPos,
+            route_sequence: jatos.studySessionData?.routeSequence || []
+        };
+        const endTime = performance.now();
+        const timeTaken = (endTime - startTime) / 1000;
+        data.map_time = timeTaken;
+
+        // Collect all answers provided so far
+        allQuestions.forEach((questionObj, index) => {
+            const isAttentionCheck = questionObj.is_attention_check || false;
+            const questionId = isAttentionCheck ? `map_ac${questionObj.id}` : `map_q${questionObj.id}`;
+            
+            // Find the page with this question by looking for the question text
+            const questionPages = document.querySelectorAll('.page');
+            let selectedValue = null;
+            let pageFound = false;
+            
+            for (let i = 0; i < questionPages.length; i++) {
+                const page = questionPages[i];
+                const questionElements = page.querySelectorAll('.question');
+                
+                if (questionElements.length > 0 && 
+                    questionElements[0].textContent === questionObj.text) {
+                    const pageId = page.id;
+                    const pageNumber = parseInt(pageId.replace('page', ''));
+                    if (pageNumber <= currentPage) {
+                        selectedValue = document.querySelector(`input[name="q${pageId}"]:checked`)?.value;
+                        pageFound = true;
+                    }
+                    break;
+                }
+            }
+            
+            // Only add answers that were actually provided
+            if (pageFound && selectedValue !== undefined && selectedValue !== null) {
+                if (isAttentionCheck) {
+                    data.answers[questionId] = {
+                        answer: selectedValue,
+                        attention_failed: questionObj.attention_failed || false
+                    };
+                } else {
+                    data.answers[questionId] = selectedValue;
+                }
+            }
+        });
+
+        // Create loading message
+        const loadingMessage = document.createElement('div');
+        loadingMessage.style.position = 'fixed';
+        loadingMessage.style.top = '50%';
+        loadingMessage.style.left = '50%';
+        loadingMessage.style.transform = 'translate(-50%, -50%)';
+        loadingMessage.style.padding = '20px';
+        loadingMessage.style.backgroundColor = 'rgba(0,0,0,0.7)';
+        loadingMessage.style.color = 'white';
+        loadingMessage.style.borderRadius = '10px';
+        loadingMessage.style.zIndex = '9999';
+        loadingMessage.textContent = 'Saving your data before exiting...';
+        document.body.appendChild(loadingMessage);
+
+       // Submit the partial data
+        jatos.submitResultData(convertToCSV(data))
+            .then(() => {
+                loadingMessage.textContent = 'Data saved successfully. Redirecting...';
+                
+                // Redirect to Prolific with ABORTED completion code
+                setTimeout(() => {
+                    window.location.href = window.abortStudyLink;
+                }, 1500);
+            })
+            .catch((err) => {
+                loadingMessage.textContent = 'Error saving data. Redirecting anyway...';
+                setTimeout(() => {
+                    window.location.href = window.abortStudyLink;
+                }, 1500);
+            });
+    }
+};
+    </script>
+</body>
+</html>
